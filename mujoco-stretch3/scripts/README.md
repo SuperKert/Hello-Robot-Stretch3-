@@ -1,4 +1,4 @@
-# Stretch 3 MuJoCo — Scripts and Quick Start✨
+# Stretch 3 MuJoCo — Scripts and Quick Start ✨
 
 This document describes the commands required to initialize and run the
 Stretch 3 MuJoCo + RoboCasa simulation environment using the scripts in
@@ -40,6 +40,13 @@ The Stretch ROS 2 workspace is expected at:
 
 ```text
 ~/ament_ws
+```
+
+The current AI-Lab test environment uses:
+
+```text
+GPU: NVIDIA GeForce RTX 4090
+GPU memory: approximately 24 GB
 ```
 
 ---
@@ -120,9 +127,13 @@ Warnings from RoboSuite concerning optional `robosuite_models`, Mink-based
 whole-body IK or MimicGen do not prevent the Stretch 3 RoboCasa simulation
 from starting when those components are not required.
 
+> **Important:** The `env.sh` script preserves the existing ROS 2 Python
+> environment and appends the Stretch MuJoCo, RoboSuite and RoboCasa paths.
+> This is required to keep ROS 2 tools such as `ros2cli` working correctly.
+
 ---
 
-## 4. Check the Stretch ROS 2 package
+## 4. Check the Stretch ROS 2 packages
 
 After loading the environment:
 
@@ -140,6 +151,12 @@ The Stretch navigation package can be checked with:
 
 ```bash
 ros2 pkg prefix stretch_nav2
+```
+
+The SLAM Toolbox package can be checked with:
+
+```bash
+ros2 pkg prefix slam_toolbox
 ```
 
 ---
@@ -192,34 +209,7 @@ RoboCasa style: Farmhouse
 
 The simulation runs in headless mode using NVIDIA EGL.
 
----
-
-## 7. Select a RoboCasa environment
-
-The script supports changing the layout and style.
-
-Example:
-
-```bash
-./scripts/run_robocasa.sh \
-    --layout "L-shaped" \
-    --style Farmhouse
-```
-
-Other layouts can be selected according to the available RoboCasa
-configuration.
-
-To enable simulated cameras:
-
-```bash
-./scripts/run_robocasa.sh --cameras
-```
-
----
-
-## 8. Expected startup sequence
-
-A successful startup should contain messages similar to:
+A successful startup should reach messages similar to:
 
 ```text
 Initializing environment...
@@ -239,12 +229,32 @@ rate = 30.0 Hz
 Changed to mode = navigation
 ```
 
-The exact object placement and robot start position may change between
-RoboCasa environment generations.
+---
+
+## 7. Select a RoboCasa environment
+
+The script supports changing the layout and style.
+
+Example:
+
+```bash
+./scripts/run_robocasa.sh \
+    --layout "L-shaped" \
+    --style Farmhouse
+```
+
+To enable simulated cameras:
+
+```bash
+./scripts/run_robocasa.sh --cameras
+```
+
+The available layouts and styles depend on the RoboCasa configuration used
+by the installed Stretch MuJoCo environment.
 
 ---
 
-## 9. Stop the simulation
+## 8. Stop the simulation
 
 The simulation can be stopped with:
 
@@ -256,33 +266,57 @@ The MuJoCo simulator and associated ROS 2 nodes should then terminate.
 
 A traceback during shutdown may occur after `Ctrl+C` because the ROS 2 driver
 can attempt to access the simulator after the MuJoCo process has already
-been stopped. Such a traceback does not necessarily indicate a startup or
-simulation failure.
+been stopped.
+
+If the simulator has already terminated and the traceback appears only
+during shutdown, this does not necessarily indicate a startup or simulation
+failure.
 
 ---
 
-## 10. Run SLAM Toolbox
+## 9. Run SLAM Toolbox
 
-The current SLAM workflow uses the Stretch ROS 2 navigation package.
+The current SLAM workflow uses the Stretch ROS 2 navigation package and
+SLAM Toolbox.
 
-In a separate terminal:
+### Recommended startup
 
-```bash
-source /opt/ros/humble/setup.bash
-source ~/ament_ws/install/setup.bash
-```
-
-Then:
+From the `mujoco-stretch3` directory:
 
 ```bash
-ros2 launch stretch_nav2 online_async_launch.py \
-    use_sim_time:=false
+cd ~/Hello-Robot-Stretch3-/mujoco-stretch3
 ```
+
+Load the simulation environment:
+
+```bash
+source setup/env.sh
+```
+
+Start the SLAM Toolbox pipeline:
+
+```bash
+./scripts/run_slam.sh
+```
+
+The `run_slam.sh` script launches:
+
+```text
+stretch_nav2/online_async_launch.py
+```
+
+with:
+
+```text
+use_sim_time:=false
+```
+
+### SLAM configuration
 
 The main SLAM configuration is stored in:
 
 ```text
-../ros2/mapper_params_online_async.yaml
+ros2/mapper_params_online_async.yaml
 ```
 
 The primary LiDAR input is:
@@ -291,28 +325,25 @@ The primary LiDAR input is:
 /scan_filtered
 ```
 
-and the resulting map is published on:
+The resulting occupancy map is published on:
 
 ```text
 /map
 ```
 
----
+The current configuration uses:
 
-## 11. Recommended multi-terminal workflow
-
-For the complete development workflow, use separate terminals.
-
-### Terminal 1 — simulation
-
-```bash
-cd ~/Hello-Robot-Stretch3-/mujoco-stretch3
-source setup/env.sh
-
-./scripts/run_robocasa.sh
+```text
+map_frame: map
+odom_frame: odom
+base_frame: base_footprint
+scan_topic: /scan_filtered
+resolution: 0.05
 ```
 
-### Terminal 2 — SLAM
+### Original ROS 2 launch command
+
+For reference, the underlying ROS 2 command is:
 
 ```bash
 source /opt/ros/humble/setup.bash
@@ -322,32 +353,133 @@ ros2 launch stretch_nav2 online_async_launch.py \
     use_sim_time:=false
 ```
 
-### Terminal 3 — monitoring
+The script-based method is preferred because it keeps the environment
+initialization and SLAM startup procedure reproducible and consistent
+with the rest of the framework.
+
+---
+
+## 10. Single-terminal workflow
+
+When only one terminal is available and a second terminal or `tmux`
+session cannot be used, the RoboCasa simulation can be started as a
+background process and SLAM Toolbox can then run in the foreground.
+
+### Step 1 — enter the framework
 
 ```bash
-source /opt/ros/humble/setup.bash
-source ~/ament_ws/install/setup.bash
+cd ~/Hello-Robot-Stretch3-/mujoco-stretch3
 ```
 
-Check available topics:
+Load the environment:
+
+```bash
+source setup/env.sh
+```
+
+### Step 2 — start RoboCasa in the background
+
+```bash
+./scripts/run_robocasa.sh > /tmp/robocasa.log 2>&1 &
+```
+
+The command returns a background process ID, for example:
+
+```text
+[1] 1144422
+```
+
+The simulation output is stored in:
+
+```text
+/tmp/robocasa.log
+```
+
+The log can be monitored using:
+
+```bash
+tail -f /tmp/robocasa.log
+```
+
+### Step 3 — start SLAM Toolbox
+
+In the same terminal:
+
+```bash
+./scripts/run_slam.sh
+```
+
+The complete workflow is therefore:
+
+```bash
+cd ~/Hello-Robot-Stretch3-/mujoco-stretch3
+
+source setup/env.sh
+
+./scripts/run_robocasa.sh > /tmp/robocasa.log 2>&1 &
+
+./scripts/run_slam.sh
+```
+
+The process structure is:
+
+```text
+Current terminal
+│
+├── Background
+│   └── Stretch 3 MuJoCo + RoboCasa
+│
+└── Foreground
+    └── SLAM Toolbox
+```
+
+This allows the following pipeline to run from a single terminal:
+
+```text
+Stretch 3 MuJoCo + RoboCasa
+          ↓
+        2D LiDAR
+          ↓
+     SLAM Toolbox
+          ↓
+         /map
+```
+
+---
+
+## 11. Monitor the running system
+
+While SLAM Toolbox is running, the RoboCasa output can be monitored with:
+
+```bash
+tail -f /tmp/robocasa.log
+```
+
+The background simulation process can be inspected with:
+
+```bash
+ps aux | grep stretch_mujoco
+```
+
+ROS 2 topics can be inspected with:
 
 ```bash
 ros2 topic list
 ```
 
-Check LiDAR:
+Check the LiDAR stream:
 
 ```bash
 ros2 topic hz /scan_filtered
 ```
 
-Check the map:
+Check the generated map:
 
 ```bash
 ros2 topic echo /map --once
 ```
 
-Check active nodes:
+Check active ROS 2 nodes:
 
 ```bash
 ros2 node list
@@ -355,9 +487,72 @@ ros2 node list
 
 ---
 
-## 12. Current execution pipeline
+## 12. Stop the running processes
 
-The current development workflow is:
+The foreground SLAM Toolbox process can be stopped using:
+
+```text
+Ctrl+C
+```
+
+If the background RoboCasa process is still running, inspect it with:
+
+```bash
+ps aux | grep run_robocasa
+```
+
+or:
+
+```bash
+ps aux | grep stretch_mujoco_driver
+```
+
+The corresponding process can then be terminated using its process ID.
+
+```bash
+kill <PID>
+```
+
+The temporary RoboCasa log can be removed if no longer needed:
+
+```bash
+rm -f /tmp/robocasa.log
+```
+
+---
+
+## 13. SLAM startup validation
+
+A successful SLAM startup should show messages similar to:
+
+```text
+[async_slam_toolbox_node-1] Node using stack size 40000000
+[async_slam_toolbox_node-1] Using solver plugin solver_plugins::CeresSolver
+[async_slam_toolbox_node-1] CeresSolver: Using SCHUR_JACOBI preconditioner.
+[async_slam_toolbox_node-1] Registering sensor: [Custom Described Lidar]
+```
+
+The current AI-Lab test environment reports a warning similar to:
+
+```text
+minimum laser range setting (0.0 m) exceeds the capabilities
+of the used Lidar (0.2 m)
+```
+
+SLAM Toolbox configuration therefore uses:
+
+```yaml
+min_laser_range: 0.18
+max_laser_range: 20.0
+```
+This warning does not prevent SLAM Toolbox from starting and registering
+the simulated LiDAR sensor.
+
+---
+
+## 14. Current execution pipeline
+
+The current validated development workflow is:
 
 ```text
 setup/env.sh
@@ -395,21 +590,21 @@ Stretch 3
 
 ---
 
-## 13. Development scripts
+## 15. Development scripts
 
-The `scripts/` directory is intended to contain lightweight command-line
-entry points for the research framework.
+The `scripts/` directory contains lightweight command-line entry points
+for the research framework.
 
 Current scripts:
 
 ```text
 run_robocasa.sh
+run_slam.sh
 ```
 
 Planned scripts:
 
 ```text
-run_slam.sh
 run_navigation.sh
 run_experiment.sh
 ```
@@ -420,7 +615,7 @@ sequences.
 
 ---
 
-## 14. Troubleshooting
+## 16. Troubleshooting
 
 ### ROS 2 cannot be found
 
@@ -437,6 +632,27 @@ Then:
 ros2 --help
 ```
 
+If `ros2` reports a Python package error such as:
+
+```text
+PackageNotFoundError: No package metadata was found for ros2cli
+```
+
+start a fresh shell and load the environment again:
+
+```bash
+exec bash
+
+cd ~/Hello-Robot-Stretch3-/mujoco-stretch3
+
+source /opt/ros/humble/setup.bash
+source ~/ament_ws/install/setup.bash
+source setup/env.sh
+```
+
+Do not replace the ROS 2 Python environment with the MuJoCo virtual
+environment.
+
 ### `stretch_simulation` cannot be found
 
 Check:
@@ -445,12 +661,12 @@ Check:
 ros2 pkg prefix stretch_simulation
 ```
 
-If the package is missing, verify that the Stretch ROS 2 workspace has been
-built:
+If the package is missing, verify that the Stretch ROS 2 workspace contains
+the required source packages:
 
 ```bash
 cd ~/ament_ws
-colcon list | grep stretch
+colcon list | grep -E 'stretch_core|stretch_description|stretch_simulation|stretch_nav2'
 ```
 
 ### MuJoCo cannot be imported
@@ -473,6 +689,17 @@ Check that the environment has been loaded:
 source setup/env.sh
 ```
 
+### RoboCasa cannot be imported
+
+Run:
+
+```bash
+python3 -c "import robocasa; print('RoboCasa OK')"
+```
+
+Optional RoboSuite warnings about `robosuite_models`, Mink-based IK or
+MimicGen are not necessarily errors for the Stretch 3 RoboCasa workflow.
+
 ### Headless rendering fails
 
 Check:
@@ -493,11 +720,41 @@ Check the NVIDIA GPU:
 nvidia-smi
 ```
 
+### `run_slam.sh` starts but no `/map` appears
+
+A running SLAM node alone does not guarantee a map. The simulation must
+also be running and publishing the required sensor and transform data.
+
+In the single-terminal workflow, first start:
+
+```bash
+./scripts/run_robocasa.sh > /tmp/robocasa.log 2>&1 &
+```
+
+and then:
+
+```bash
+./scripts/run_slam.sh
+```
+
+Check:
+
+```bash
+ros2 topic list
+```
+
+and:
+
+```bash
+ros2 topic hz /scan_filtered
+```
+
 ---
 
-## 15. Current status
+## 17. Current status
 
-The following workflow has been validated on TalTech AI-Lab `ai-lab-04`:
+The following workflow has been validated on the TalTech AI-Lab
+`ai-lab-04` compute node:
 
 ```text
 ROS 2 Humble
@@ -506,41 +763,54 @@ Stretch ROS 2 workspace
         ↓
 Stretch 3 MuJoCo
         ↓
-MuJoCo 3.2.6
+    MuJoCo 3.2.6
         ↓
-RoboSuite
+    RoboSuite
         ↓
-RoboCasa
+    RoboCasa
         ↓
 NVIDIA EGL headless rendering
         ↓
 Stretch 3 navigation mode
+        ↓
+    SLAM Toolbox
+        ↓
+Simulated LiDAR registration
 ```
 
-The next development stage is to connect the validated simulation pipeline
-to SLAM Toolbox, frontier detection, goal selection and Nav2-based
+The validated scripts are:
+
+```text
+setup/env.sh
+scripts/run_robocasa.sh
+scripts/run_slam.sh
+```
+
+The next development stage is to connect the validated simulation and
+SLAM pipeline to frontier detection, goal selection and Nav2-based
 autonomous exploration.
 
 ---
 
-## 16. Quick Start
+## 18. Quick Start
 
-For a known working environment, the complete startup sequence is:
+For a known working environment, the complete single-terminal startup
+sequence is:
 
 ```bash
 cd ~/Hello-Robot-Stretch3-/mujoco-stretch3
 
 source setup/env.sh
 
-./scripts/run_robocasa.sh
+./scripts/run_robocasa.sh > /tmp/robocasa.log 2>&1 &
+
+./scripts/run_slam.sh
 ```
 
-In a second terminal:
+To monitor the RoboCasa process:
 
 ```bash
-source /opt/ros/humble/setup.bash
-source ~/ament_ws/install/setup.bash
-
-ros2 launch stretch_nav2 online_async_launch.py \
-    use_sim_time:=false
+tail -f /tmp/robocasa.log
 ```
+
+For the overall project architecture and research framework, see: **[Main MuJoCo Stretch 3 README](../README.md)**
