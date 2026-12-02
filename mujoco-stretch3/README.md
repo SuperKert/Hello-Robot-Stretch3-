@@ -22,6 +22,35 @@ The framework combines:
 
 The simulation is designed to run on the **TalTech AI-Lab compute infrastructure**. Headless GPU rendering is supported through NVIDIA EGL, allowing the simulation to run on remote compute nodes without a local graphical desktop.
 
+## Quick Start
+
+The practical commands required to initialize and run the simulation environment are maintained separately in:
+
+```text
+mujoco-stretch3/scripts/README.md
+```
+
+The scripts documentation contains the step-by-step procedures for:
+
+- loading the ROS 2 and MuJoCo environment;
+- checking the installed dependencies;
+- starting the Stretch 3 MuJoCo simulation;
+- launching RoboCasa environments;
+- starting the SLAM Toolbox pipeline;
+- monitoring ROS 2 topics and nodes;
+- running the complete workflow using a single terminal;
+- troubleshooting common environment and launch problems.
+
+For a known working environment, start with:
+
+```bash
+cd ~/Hello-Robot-Stretch3-/mujoco-stretch3
+source setup/env.sh
+./scripts/run_robocasa.sh
+```
+
+For the complete practical startup procedure, see: **[Scripts and Quick Start Guide](scripts/README.md)**
+
 ## Repository structure
 
 ```text
@@ -38,6 +67,11 @@ mujoco-stretch3/
 │       ├── exploration_core/
 │       └── exploration_bringup/
 ├── scripts/
+│   ├── README.md
+│   ├── run_robocasa.sh
+│   └── run_slam.sh
+├── setup/
+│   └── env.sh
 └── docs/
     └── figures/
 ```
@@ -358,6 +392,10 @@ The main variable is the frontier candidate evaluation and goal-selection method
 - Initial modular exploration workspace.
 - Frontier ROS 2 interfaces.
 - Initial LiDAR frontier detector.
+- Reproducible environment loading through `setup/env.sh`.
+- Reproducible RoboCasa startup through `scripts/run_robocasa.sh`.
+- Reproducible SLAM startup through `scripts/run_slam.sh`.
+- Single-terminal RoboCasa + SLAM workflow.
 
 ### Next development steps
 
