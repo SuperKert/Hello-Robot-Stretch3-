@@ -4,10 +4,12 @@ This document describes the commands required to initialize and run the
 Stretch 3 MuJoCo + RoboCasa simulation environment using the scripts in
 this directory.
 
-The main `mujoco-stretch3/README.md` describes the overall architecture,
+Main `mujoco-stretch3/README.md` describes the overall architecture,
 simulation environment, ROS 2 integration, exploration framework and
 research objectives. This document focuses only on **practical setup and
-execution**.
+execution**. 
+
+See `mujoco-stretch3/exploration/exploration_ws/README.MD` for **algorithmic exploration testing workspace**.
 
 ---
 
