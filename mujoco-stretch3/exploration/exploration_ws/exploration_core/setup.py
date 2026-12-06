@@ -27,6 +27,8 @@ setup(
             "exploration_core.nodes.lidar_frontier_node:main",
 	    "classical_explorer_node = "
             "exploration_core.nodes.classical_explorer_node:main",
+            "classical_explorer_timeout_node = "
+            "exploration_core.nodes.classical_explorer_timeout_node:main",
         ],
     },
 )
