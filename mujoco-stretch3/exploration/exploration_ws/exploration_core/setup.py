@@ -25,6 +25,8 @@ setup(
         "console_scripts": [
             "lidar_frontier_node = "
             "exploration_core.nodes.lidar_frontier_node:main",
+	    "classical_explorer_node = "
+            "exploration_core.nodes.classical_explorer_node:main",
         ],
     },
 )
