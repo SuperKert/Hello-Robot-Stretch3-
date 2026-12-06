@@ -61,22 +61,62 @@ mujoco-stretch3/
 ├── ros2/
 │   ├── mapper_params_online_async.yaml
 │   └── online_async_launch.py
+│
 ├── exploration/
 │   └── exploration_ws/
+│       ├── README.md
 │       ├── exploration_interfaces/
+│       │   ├── msg/
+│       │   │   ├── Frontier.msg
+│       │   │   └── FrontierArray.msg
+│       │   ├── CMakeLists.txt
+│       │   └── package.xml
+│       │
 │       ├── exploration_core/
+│       │   ├── exploration_core/
+│       │   │   ├── baseline/
+│       │   │   │   ├── __init__.py
+│       │   │   │   └── classical_explorer.py
+│       │   │   ├── frontier/
+│       │   │   │   └── lidar_frontier_detector.py
+│       │   │   └── nodes/
+│       │   │       ├── classical_explorer_node.py
+│       │   │       ├── classical_explorer_timeout_node.py
+│       │   │       └── lidar_frontier_node.py
+│       │   ├── setup.py
+│       │   └── package.xml
+│       │
 │       └── exploration_bringup/
+│           ├── CMakeLists.txt
+│           └── package.xml
 ├── scripts/
 │   ├── README.md
 │   ├── run_robocasa.sh
 │   └── run_slam.sh
+│ 
 ├── setup/
 │   └── env.sh
 └── docs/
     └── figures/
 ```
+This repository is organized into three main functional layers:
 
-The existing `navigator-main/` project remains separate from this directory.
+```text
+simulation/
+    Simulation and RoboCasa environment
+
+ros2/ + scripts/ + setup/
+    Runtime configuration and reproducible system startup
+
+exploration/exploration_ws/
+    Exploration algorithms, interfaces and algorithmic experiments
+```
+
+The `scripts/README.md` documents the system startup, runtime management and process control workflow.
+
+The `exploration/exploration_ws/README.md` documents the exploration algorithms, the validated classical frontier baseline, navigation timeout handling and the methodology for future algorithmic comparisons.
+
+Existing `navigator-main/` project remains separate from this directory.
 
 ## Simulation environment
 
@@ -395,11 +435,11 @@ The main variable is the frontier candidate evaluation and goal-selection method
 - Reproducible environment loading through `setup/env.sh`.
 - Reproducible RoboCasa startup through `scripts/run_robocasa.sh`.
 - Reproducible SLAM startup through `scripts/run_slam.sh`.
+- Implement and benchmark the classical frontier baseline.
 - Single-terminal RoboCasa + SLAM workflow.
 
 ### Next development steps
 
-- Implement and benchmark the classical frontier baseline.
 - Add information-gain-based frontier scoring.
 - Implement Bayesian information-gain prediction.
 - Integrate goal selection with Nav2.
