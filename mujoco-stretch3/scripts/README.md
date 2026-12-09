@@ -557,39 +557,32 @@ the simulated LiDAR sensor.
 The current validated development workflow is:
 
 ```text
-setup/env.sh
+ setup/env.sh
       ↓
-ROS 2 Humble
+ ROS 2 Humble
       ↓
-ament_ws
+   ament_ws
       ↓
 Stretch 3 MuJoCo
       ↓
-RoboCasa
+   RoboCasa
       ↓
-2D LiDAR
+   2D LiDAR
       ↓
-SLAM Toolbox
+  SLAM Toolbox
       ↓
-/map
-```
-
-The exploration layer will be added on top of this pipeline:
-
-```text
-/map
-  ↓
+    /map
+      ↓
 Frontier detection
-  ↓
-/frontiers
-  ↓
+      ↓
+  /frontiers
+      ↓
 Goal selection
-  ↓
-Nav2
-  ↓
-Stretch 3
+      ↓
+    Nav2
+      ↓
+   Stretch 3
 ```
-
 ---
 
 ## 15. Development scripts
@@ -759,7 +752,7 @@ The following workflow has been validated on the TalTech AI-Lab
 `ai-lab-04` compute node:
 
 ```text
-ROS 2 Humble
+   ROS 2 Humble
         ↓
 Stretch ROS 2 workspace
         ↓
