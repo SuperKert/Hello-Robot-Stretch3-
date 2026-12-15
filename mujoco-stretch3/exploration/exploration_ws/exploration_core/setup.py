@@ -29,6 +29,15 @@ setup(
             "exploration_core.nodes.classical_explorer_node:main",
             "classical_explorer_timeout_node = "
             "exploration_core.nodes.classical_explorer_timeout_node:main",
+            "information_gain_explorer_node = "
+            "exploration_core.nodes.information_gain_explorer_node:main",
+            "information_gain_distance_explorer_node = "
+            "exploration_core.nodes.information_gain_distance_explorer_node:main",
+            "bayesian_explorer_node = "
+            "exploration_core.nodes.bayesian_explorer_node:main",
+            "bayesian_clustered_explorer_node = "
+            "exploration_core.nodes.bayesian_clustered_explorer_node:main",
+
         ],
     },
 )
