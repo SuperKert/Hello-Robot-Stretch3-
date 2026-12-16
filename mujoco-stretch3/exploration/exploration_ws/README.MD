@@ -45,12 +45,37 @@ exploration_ws/
 │   │   ├── frontier/
 │   │   │   └── lidar_frontier_detector.py
 │   │   │
-│   │   └── nodes/
-│   │       ├── classical_explorer_node.py
-│   │       ├── classical_explorer_timeout_node.py
-│   │       └── lidar_frontier_node.py
+│   │   ├── information_gain/
+│   │   │   ├── __init__.py
+│   │   │   ├── information_gain_explorer.py
+│   │   │   └── information_gain_distance_explorer.py
+│   │   │
+│   │   ├── bayesian/
+│   │   │   ├── __init__.py
+│   │   │   └── bayesian_explorer.py
+│   │   │
+│   │   ├── bayesian_clustered/
+│   │   │   ├── __init__.py
+│   │   │   └── bayesian_clustered_explorer.py
+│   │   │
+│   │   ├── nodes/
+│   │   │   ├── classical_explorer_node.py
+│   │   │   ├── classical_explorer_timeout_node.py
+│   │   │   ├── information_gain_explorer_node.py
+│   │   │   ├── information_gain_distance_explorer_node.py
+│   │   │   ├── bayesian_explorer_node.py
+│   │   │   ├── bayesian_clustered_explorer_node.py
+│   │   │   └── lidar_frontier_node.py
+│   │   │
+│   │   └── tests/
+│   │       ├── validate_information_gain.py
+│   │       ├── validate_information_gain_distance.py
+│   │       ├── validate_bayesian_information_gain.py
+│   │       ├── analyze_bayesian_sensitivity.py
+│   │       ├── validate_bayesian_explorer.py
+│   │       └── validate_bayesian_clustering.py
 │   │
-│   └── test/
+│   └── resource/
 │
 ├── exploration_interfaces/
 │   ├── msg/
@@ -146,9 +171,13 @@ Core Python package containing the exploration algorithms and ROS 2 nodes.
 Executables:
 
 ```text
-lidar_frontier_node
 classical_explorer_node
 classical_explorer_timeout_node
+information_gain_explorer_node
+information_gain_distance_explorer_node
+bayesian_explorer_node
+bayesian_clustered_explorer_node
+lidar_frontier_node
 ```
 
 Check:
@@ -160,8 +189,12 @@ ros2 pkg executables exploration_core
 Expected:
 
 ```text
+exploration_core bayesian_clustered_explorer_node
+exploration_core bayesian_explorer_node
 exploration_core classical_explorer_node
 exploration_core classical_explorer_timeout_node
+exploration_core information_gain_distance_explorer_node
+exploration_core information_gain_explorer_node
 exploration_core lidar_frontier_node
 ```
 
@@ -664,40 +697,107 @@ Future methods should be implemented as separate algorithms or executables so th
 
 ---
 
-# 16. Planned algorithmic extensions
+# 16. Current algorithmic testing framework development status
 
-The exploration workspace is intended to evolve from the validated classical baseline toward more advanced decision-making.
+Current exploration algorithm family contains the following separate executables:
 
 Planned progression:
 
 ```text
-Classical nearest frontier
-        ↓
-Information-gain frontier scoring
-        ↓
-Utility-based frontier selection
-        ↓
-Bayesian prediction
-        ↓
-Comparative experiments
+classical_explorer_node
+classical_explorer_timeout_node
+information_gain_explorer_node
+information_gain_distance_explorer_node
+bayesian_explorer_node
+bayesian_clustered_explorer_node
 ```
 
-Possible future measurements include:
+Given development progression is:
+
+```text
+Classical nearest-frontier exploration
+              ↓
+Information-gain frontier selection
+              ↓
+Information-gain / distance selection
+              ↓
+Bayesian expected information gain
+              ↓
+Queue-based Bayesian frontier search
+              ↓
+Bayesian frontier clustering and candidate reduction
+```
+
+Current development stage has therefore moved beyond the initial
+classical baseline and includes validated information-gain and Bayesian
+selection methods as well as a computationally optimized clustered Bayesian
+variant.
+
+---
+## 16.1 Validation scripts
+
+The main algorithmic validation scripts are:
+
+```text
+exploration_core/tests/validate_information_gain.py
+exploration_core/tests/validate_information_gain_distance.py
+exploration_core/tests/validate_bayesian_information_gain.py
+exploration_core/tests/analyze_bayesian_sensitivity.py
+exploration_core/tests/validate_bayesian_explorer.py
+exploration_core/tests/validate_bayesian_clustering.py
+```
+
+Their roles are:
+
+```text
+validate_information_gain.py
+    Independent validation of Information Gain values and selection.
+
+validate_information_gain_distance.py
+    Independent validation of Information Gain / distance selection.
+
+validate_bayesian_information_gain.py
+    Validation of the Bayesian expected-information-gain model.
+
+analyze_bayesian_sensitivity.py
+    Sensitivity analysis for sensor probability and range-decay parameters.
+
+validate_bayesian_explorer.py
+    Independent validation of Bayesian EIG / distance frontier selection.
+
+validate_bayesian_clustering.py
+    Validation of frontier clustering, candidate reduction, speedup and
+    cluster-level selection preservation.
+```
+
+The test scripts are intentionally kept separate from the ROS 2 navigation
+nodes so that algorithmic correctness can be checked independently of Nav2
+execution.
+
+---
+
+## 16.2 Next experimental stage
+
+In next stage is systematic comparison of the implemented exploration
+algorithms under controlled simulation conditions.
+
+Possible future planned measurements include:
 
 ```text
 exploration time
-coverage
+map coverage
+reference-map coverage error
 distance travelled
 number of navigation goals
-number of failed goals
-number of canceled goals
+number of successfully completed goals
+number of failed navigation goals
+number of canceled navigation goals
 frontier detection time
 frontier selection time
-map growth
-navigation success rate
+total algorithmic computation time
 ```
 
-The exact metrics should be defined before the comparative experiments begin.
+The exact metrics reference map and coverage methodology should be defined before the comparative experiments begin.
 
 ---
 
