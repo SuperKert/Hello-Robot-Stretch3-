@@ -6,6 +6,7 @@ import csv
 import datetime as dt
 import json
 import os
+import random
 import signal
 import subprocess
 import sys
@@ -30,11 +31,17 @@ SUMMARY_FIELDS = [
 
 
 def build_trial_plan(algorithms: list[str], repetitions: int) -> list[dict[str, Any]]:
-    """Rotate method order between repetitions to balance run position."""
+    """Shuffle the first order, then rotate it to balance run position."""
+    if not algorithms:
+        raise ValueError("at least one algorithm is required")
+
+    starting_order = list(algorithms)
+    random.shuffle(starting_order)
+
     plan = []
     for repetition in range(1, repetitions + 1):
-        offset = (repetition - 1) % len(algorithms)
-        order = algorithms[offset:] + algorithms[:offset]
+        offset = (repetition - 1) % len(starting_order)
+        order = starting_order[offset:] + starting_order[:offset]
         for algorithm in order:
             plan.append({"repetition": repetition, "algorithm": algorithm})
     return plan

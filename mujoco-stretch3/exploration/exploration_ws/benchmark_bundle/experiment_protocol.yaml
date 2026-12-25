@@ -24,9 +24,11 @@ frames:
   base: base_link
 
 trial:
-  duration_s: 600
-  repetitions_per_algorithm: 5
+  duration_s: 180
+  repetitions_per_algorithm: 3
   map_sample_period_s: 1
+  algorithm_order: randomized_start_then_counterbalanced_rotation
+  record_planned_order_in_series_manifest: true
 
 common_navigation_policy:
   status: planned_not_yet_implemented
@@ -38,4 +40,6 @@ common_navigation_policy:
   navigation_timeout_s: 60
 
 algorithms:
-  classical_baseline: classical_explorer_timeout_node
+  classical_timeout: classical_explorer_timeout_node
+  information_gain: information_gain_explorer_node
+  clustered_bayesian: bayesian_clustered_explorer_node

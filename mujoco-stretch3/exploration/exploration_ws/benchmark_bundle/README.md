@@ -59,18 +59,27 @@ python3 -m benchmark_bundle.run_trials \
   --information-radius 2
 ```
 
-Runner randomly shuffles the starting algorithm order from a recorded order seed, then rotates that order for later repetitions. This balances each algorithm's position across three repetitions. To inspect the schedule without launching nodes, use `--dry-run`; it prints the order seed. Pass that value with `--order-seed N` to reproduce the same order.
+At the start of each series, the runner randomly shuffles the requested algorithms, then rotates that starting order across repetitions to balance trial positions. The series JSON stores the exact `planned_order`, so the executed sequence is recorded without a separate seed option. Use `--dry-run` to inspect a newly randomized schedule before launching nodes.
 
 Supported `--algorithm` values and expected ROS node names:
 
 | Value | Node |
 |---|---|
+<<<<<<< HEAD
 | classical_timeout | classical_explorer_timeout |
 | information_gain | information_gain_explorer |
 | information_gain_distance | information_gain_distance_explorer |
 | bayesian_eigd | bayesian_explorer |
 | clustered_bayesian_eigd | bayesian_clustered_explorer |
 | classical_unbounded | classical_explorer |
+=======
+| `classical_timeout` | `classical_explorer_timeout` |
+| `information_gain` | `information_gain_explorer` |
+| `information_gain_distance` | `information_gain_distance_explorer` |
+| `bayesian_eigd` | `bayesian_explorer` |
+| `clustered_bayesian` | `bayesian_clustered_explorer` |
+| `classical_unbounded` | `classical_explorer` |
+>>>>>>> 96a78e3 (Randomize and document benchmark trial order)
 
 The runner starts the observer first, waits for it to be ready, starts one explorer, and stops that explorer after measurement. It saves `benchmark_results/trial_summary.csv`, one series JSON manifest, and each run's files. Failed or aborted trials remain in the output and should not be silently removed.
 
