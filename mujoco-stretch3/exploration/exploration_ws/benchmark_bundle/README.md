@@ -65,21 +65,12 @@ Supported `--algorithm` values and expected ROS node names:
 
 | Value | Node |
 |---|---|
-<<<<<<< HEAD
 | classical_timeout | classical_explorer_timeout |
 | information_gain | information_gain_explorer |
 | information_gain_distance | information_gain_distance_explorer |
 | bayesian_eigd | bayesian_explorer |
-| clustered_bayesian_eigd | bayesian_clustered_explorer |
+| clustered_bayesian | bayesian_clustered_explorer |
 | classical_unbounded | classical_explorer |
-=======
-| `classical_timeout` | `classical_explorer_timeout` |
-| `information_gain` | `information_gain_explorer` |
-| `information_gain_distance` | `information_gain_distance_explorer` |
-| `bayesian_eigd` | `bayesian_explorer` |
-| `clustered_bayesian` | `bayesian_clustered_explorer` |
-| `classical_unbounded` | `classical_explorer` |
->>>>>>> 96a78e3 (Randomize and document benchmark trial order)
 
 The runner starts the observer first, waits for it to be ready, starts one explorer, and stops that explorer after measurement. It saves `benchmark_results/trial_summary.csv`, one series JSON manifest, and each run's files. Failed or aborted trials remain in the output and should not be silently removed.
 
