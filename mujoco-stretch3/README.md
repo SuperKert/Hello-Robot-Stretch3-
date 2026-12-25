@@ -437,12 +437,18 @@ The main variable is the frontier candidate evaluation and goal-selection method
 - Reproducible SLAM startup through `scripts/run_slam.sh`.
 - Implement and benchmark the classical frontier baseline.
 - Single-terminal RoboCasa + SLAM workflow.
+- Information-gain frontier scoring.
+- Bayesian expected-information-gain and clustered Bayesian exploration prototypes.
+- Nav2 goal selection and navigation integration for the exploration nodes.
+- Benchmark observer recording run manifests, maps, map-frame trajectories, navigation outcomes, and algorithm timing data.
+- Map and trajectory visualizations, plus known mapped area over time.
+- Repeat-trial runner for `classical_timeout`, `information_gain`, and `clustered_bayesian`.
+- Randomized starting algorithm order with counterbalanced rotations; the planned order is recorded in the series manifest.
+- Unit tests for benchmark metrics, Nav2 outcome counting, and randomized trial ordering.
+- A three-algorithm pilot series with three repetitions per algorithm in one RoboCasa scene.
 
 ### Next development steps
 
-- Add information-gain-based frontier scoring.
-- Implement Bayesian information-gain prediction.
-- Integrate goal selection with Nav2.
 - Define ground-truth-based mapping coverage metrics.
 - Measure computational cost on TalTech AI-Lab resources.
 - Add controlled benchmark scenarios and repeated experiments.
