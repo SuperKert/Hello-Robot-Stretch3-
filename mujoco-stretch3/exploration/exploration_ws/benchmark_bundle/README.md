@@ -68,7 +68,7 @@ Supported `--algorithm` values and expected ROS node names:
 | classical_timeout | classical_explorer_timeout |
 | information_gain | information_gain_explorer |
 | information_gain_distance | information_gain_distance_explorer |
-| bayesian_eigd | bayesian_explorer |
+| bayesian | bayesian_explorer |
 | clustered_bayesian | bayesian_clustered_explorer |
 | classical_unbounded | classical_explorer |
 
