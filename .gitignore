@@ -20,3 +20,12 @@ log/
 
 tmp/
 temp/
+
+# Stretch MuJoCo exploration outputs and local backups
+/mujoco-stretch3/exploration/exploration_ws/benchmark_results/
+/mujoco-stretch3/exploration/exploration_ws/build_base_link/
+/mujoco-stretch3/exploration/exploration_ws/install_base_link/
+/mujoco-stretch3/exploration/exploration_ws/log_base_link/
+/mujoco-stretch3/exploration/exploration_ws/benchmark_bundle/observer_node.py.bak*
+/mujoco-stretch3/exploration/exploration_ws/exploration_core/exploration_core/information_gain/information_gain_explorer.py.save
+/mujoco-stretch3/ros2/mapper_params_online_async.yaml.bak*
