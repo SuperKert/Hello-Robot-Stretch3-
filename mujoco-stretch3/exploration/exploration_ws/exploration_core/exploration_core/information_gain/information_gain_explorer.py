@@ -111,7 +111,6 @@ class InformationGainExplorer:
     ]:
         """
         Select the unvisited frontier with the highest information gain.
-
         Returns:
             selected frontier,
             information gain in unknown cells,
@@ -137,6 +136,9 @@ class InformationGainExplorer:
                 robot_row - frontier[0],
                 robot_col - frontier[1],
             )
+
+            if distance * resolution <= 0.5:
+                continue
 
             if gain > best_gain:
                 best_gain = float(gain)

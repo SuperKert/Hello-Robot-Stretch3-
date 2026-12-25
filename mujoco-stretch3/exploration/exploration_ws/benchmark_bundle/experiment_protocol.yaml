@@ -1,0 +1,41 @@
+protocol_version: 1
+
+platform:
+  ros_distro: humble
+  ros_domain_id: 47
+  use_sim_time: false
+  measurement_time_source: wall
+
+scene:
+  task: PnPCounterToCab
+  layout: L-shaped
+  style: Farmhouse
+  cameras: false
+  mujoco_viewer: false
+  rviz: false
+  seed: null
+  seed_status: not_exposed_by_launch
+  record_driver_launch_log: true
+  record_actual_start_pose: true
+
+frames:
+  map: map
+  odom: odom
+  base: base_link
+
+trial:
+  duration_s: 600
+  repetitions_per_algorithm: 5
+  map_sample_period_s: 1
+
+common_navigation_policy:
+  status: planned_not_yet_implemented
+  min_goal_distance_m: 0.50
+  failed_region_radius_m: 0.50
+  failed_region_cooldown_s: 30
+  max_path_checks_per_cycle: 5
+  path_check_timeout_s: 2
+  navigation_timeout_s: 60
+
+algorithms:
+  classical_baseline: classical_explorer_timeout_node

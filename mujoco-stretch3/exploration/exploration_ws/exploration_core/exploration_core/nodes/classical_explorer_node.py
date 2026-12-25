@@ -1,4 +1,5 @@
 from __future__ import annotations
+import math
 
 import rclpy
 import tf2_ros
@@ -81,14 +82,14 @@ class ClassicalExplorerNode(Node):
         """
         Get the latest robot position in occupancy-grid coordinates.
         The transform lookup requests the latest available
-        map -> base_footprint transform.
+        map -> base_link transform.
         """
         map_frame = map_msg.header.frame_id
 
         try:
             transform = self.tf_buffer.lookup_transform(
                 map_frame,
-                "base_footprint",
+                "base_link",
                 rclpy.time.Time(),
                 timeout=Duration(seconds=1.0),
             )
@@ -125,10 +126,32 @@ class ClassicalExplorerNode(Node):
         goal_msg.pose.position.y = y
         goal_msg.pose.position.z = 0.0
 
+        try:
+            robot_transform = self.tf_buffer.lookup_transform(
+                goal_msg.header.frame_id,
+                "base_link",
+                rclpy.time.Time(),
+            )
+        except (
+            tf2_ros.LookupException,
+            tf2_ros.ConnectivityException,
+            tf2_ros.ExtrapolationException,
+        ) as exc:
+            self.get_logger().warning(
+                f"Could not determine robot pose for goal orientation: {exc}"
+            )
+            return
+
+        robot_x = robot_transform.transform.translation.x
+        robot_y = robot_transform.transform.translation.y
+        goal_yaw = math.atan2(y - robot_y, x - robot_x)
         goal_msg.pose.orientation.x = 0.0
         goal_msg.pose.orientation.y = 0.0
-        goal_msg.pose.orientation.z = 0.0
-        goal_msg.pose.orientation.w = 1.0
+        goal_msg.pose.orientation.z = math.sin(goal_yaw / 2.0)
+        goal_msg.pose.orientation.w = math.cos(goal_yaw / 2.0)
+        self.get_logger().info(
+            f"Frontier goal heading: yaw={goal_yaw:.3f} rad"
+        )
 
         nav_goal = NavigateToPose.Goal()
         nav_goal.pose = goal_msg

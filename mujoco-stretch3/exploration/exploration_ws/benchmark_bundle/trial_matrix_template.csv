@@ -1,0 +1,1 @@
+run_id,scene,algorithm,repeat,start_x_m,start_y_m,start_yaw_rad,duration_s,exploration_period_s,navigation_timeout_s,map_resolution_m,git_commit,random_seed,notes
