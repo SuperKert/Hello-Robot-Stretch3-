@@ -77,6 +77,7 @@ The runner starts the observer first, waits for it to be ready, starts one explo
 Before the main series, verify executable and algorithm names:
 
 ```bash
+cd ~/Hello-Robot-Stretch3-/mujoco-stretch3/exploration/exploration_ws
 ros2 pkg executables exploration_core | grep -E \
   'classical_explorer_timeout_node|information_gain_explorer_node|bayesian_clustered_explorer_node'
 python3 -m benchmark_bundle.observer_node --help
@@ -90,6 +91,7 @@ python3 -m benchmark_bundle.run_trials --dry-run \
 Run the unit tests from `exploration/exploration_ws`:
 
 ```bash
+cd ~/Hello-Robot-Stretch3-/mujoco-stretch3/exploration/exploration_ws
 python3 -m py_compile benchmark_bundle/observer_node.py benchmark_bundle/run_trials.py
 python3 -m unittest discover -s benchmark_bundle/tests -v
 ```
