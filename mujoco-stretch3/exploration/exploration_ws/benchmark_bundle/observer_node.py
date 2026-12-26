@@ -1,5 +1,6 @@
 #!/usr/bin/env python3
-"""ROS 2 observer for one controlled Stretch 3 exploration run
+"""ROS 2 observer for one controlled Stretch 3 exploration run.
+
 Start simulation and SLAM first, then this observer, then the selected explorer.
 The measurement clock starts on the first /rosout record from the selected
 exploration node. The observer stops after the requested wall-clock duration.
@@ -8,6 +9,7 @@ from __future__ import annotations
 
 import argparse
 import csv
+import hashlib
 import json
 import math
 import os
@@ -21,24 +23,31 @@ from typing import Any
 
 import rclpy
 import tf2_ros
-from rclpy.executors import SingleThreadedExecutor
 from action_msgs.msg import GoalStatusArray
 from nav_msgs.msg import OccupancyGrid
 from rosgraph_msgs.msg import Clock as ClockMsg
 from rcl_interfaces.msg import Log
 from rclpy.clock import Clock, ClockType
+from rclpy.executors import SingleThreadedExecutor
 from rclpy.node import Node
 from rclpy.qos import QoSProfile, ReliabilityPolicy
 from tf2_ros import TransformException
 
-from benchmark_bundle.metrics import coverage_fraction, duration_summary, occupancy_counts, path_length
+from benchmark_bundle.metrics import (
+    coverage_fraction,
+    duration_summary,
+    occupancy_counts,
+    path_length,
+    simulation_real_time_metrics,
+)
+from benchmark_bundle.map_validation import compare_map_snapshots
 from benchmark_bundle.navigation_outcomes import RunGoalOutcomes
 
 ALGORITHM_NODES = {
     "classical_timeout": "classical_explorer_timeout",
     "information_gain": "information_gain_explorer",
     "information_gain_distance": "information_gain_distance_explorer",
-    "bayesian": "bayesian_explorer",
+    "bayesian_eigd": "bayesian_explorer",
     "clustered_bayesian": "bayesian_clustered_explorer",
     "classical_unbounded": "classical_explorer",
 }
@@ -62,6 +71,11 @@ class BenchmarkObserver(Node):
         self.clock_warning_sent = False
         self.finished = False
         self.latest_map: OccupancyGrid | None = None
+        self.initial_map_state: dict[str, Any] | None = None
+        self.initial_map_received_wall: float | None = None
+        self.initial_map_capture_phase: str | None = None
+        self.map_to_measurement_start_s: float | None = None
+        self.ready_for_explorer = False
         self.map_series: list[dict[str, Any]] = []
         self.trajectory: list[tuple[float, float, float]] = []
         self.trajectory_map: list[tuple[float, float, float]] = []
@@ -87,8 +101,8 @@ class BenchmarkObserver(Node):
         self.tf_listener = tf2_ros.TransformListener(self.tf_buffer, self)
         self.timer = self.create_timer(0.2, self._tick, clock=Clock(clock_type=ClockType.STEADY_TIME))
         self.get_logger().info(
-            f"Observer ready for {args.algorithm} in {args.scene}; time_source={args.time_source}; "
-            f"waiting for logger '{self.expected_node}' to start measurement"
+            f"Observer initialized for {args.algorithm}; waiting for first map and "
+            f"a {args.base_frame} pose in the map frame before explorer startup"
         )
 
     @staticmethod
@@ -102,11 +116,41 @@ class BenchmarkObserver(Node):
 
     def _map_cb(self, msg: OccupancyGrid) -> None:
         self.latest_map = msg
+        if self.initial_map_state is None:
+            self.initial_map_state = self._map_state(msg)
+            self.initial_map_received_wall = time.monotonic()
+            self.initial_map_capture_phase = (
+                "before_explorer_start"
+                if self.started_at_wall is None else "after_explorer_start"
+            )
+
+    def _map_state(self, msg: OccupancyGrid) -> dict[str, Any]:
+        info = msg.info
+        counts = occupancy_counts(msg.data, self.args.occupied_threshold)
+        payload = bytes((int(value) + 128) % 256 for value in msg.data)
+        stamp = msg.header.stamp
+        return {
+            "frame": msg.header.frame_id,
+            "stamp_ros_s": float(stamp.sec) + float(stamp.nanosec) * 1e-9,
+            "width": int(info.width),
+            "height": int(info.height),
+            "resolution_m": float(info.resolution),
+            "origin_x_m": float(info.origin.position.x),
+            "origin_y_m": float(info.origin.position.y),
+            "origin_yaw_rad": _quaternion_yaw(info.origin.orientation),
+            **counts,
+            "known_area_m2": counts["known_cells"] * float(info.resolution) ** 2,
+            "occupancy_sha256": hashlib.sha256(payload).hexdigest(),
+        }
 
     def _log_cb(self, msg: Log) -> None:
         node_name = msg.name.lstrip("/").split("/")[-1]
         if self.started_at_wall is None and node_name == self.expected_node:
             self.started_at_wall = time.monotonic()
+            if self.initial_map_received_wall is not None:
+                self.map_to_measurement_start_s = max(
+                    0.0, self.started_at_wall - self.initial_map_received_wall
+                )
             if self.latest_sim_time is not None:
                 self.started_at_sim = self.latest_sim_time
             self.get_logger().info("Measurement started on explorer log event")
@@ -231,6 +275,14 @@ class BenchmarkObserver(Node):
 
     def _tick(self) -> None:
         self._capture_initial_pose()
+        if (not self.ready_for_explorer and self.started_at_wall is None
+                and self.initial_map_state is not None
+                and self.initial_pose_map is not None):
+            self.ready_for_explorer = True
+            self.get_logger().info(
+                f"Observer ready for {self.args.algorithm} in {self.args.scene}; "
+                "pre-run map and initial map-frame pose captured"
+            )
         elapsed = self._elapsed()
         if elapsed is None:
             if (self.args.time_source == "sim" and self.started_at_wall is not None
@@ -256,11 +308,17 @@ class BenchmarkObserver(Node):
         self.timer.cancel()
         self._write_results(elapsed, reason)
         self.get_logger().info(f"Benchmark saved to {self.args.out_dir}; reason={reason}")
-        if rclpy.ok():
-            rclpy.shutdown()
 
     def _write_results(self, elapsed: float, reason: str) -> None:
         wall_elapsed = self._wall_elapsed() or 0.0
+        sim_elapsed = (
+            max(0.0, self.latest_sim_time - self.started_at_sim)
+            if self.latest_sim_time is not None and self.started_at_sim is not None
+            else None
+        )
+        ratio_metrics = simulation_real_time_metrics(sim_elapsed, wall_elapsed)
+        sim_ratio = ratio_metrics["sim_to_real_time_ratio"]
+        sim_ratio_status = ratio_metrics["sim_to_real_time_ratio_status"]
         out = Path(self.args.out_dir) / self.args.run_id
         out.mkdir(parents=True, exist_ok=True)
         pose_points = [(x, y) for _, x, y in self.trajectory]
@@ -274,6 +332,10 @@ class BenchmarkObserver(Node):
             "time_source": self.args.time_source,
             "measured_time_s": elapsed,
             "measured_wall_s": wall_elapsed,
+            "sim_time_elapsed_s": sim_elapsed,
+            "sim_to_real_time_ratio": sim_ratio,
+            "sim_to_real_time_ratio_status": sim_ratio_status,
+            "sim_to_real_time_ratio_source": self.args.clock_topic,
             "finish_reason": reason,
             "odom_frame": self.args.odom_frame,
             "base_frame": self.args.base_frame,
@@ -288,6 +350,7 @@ class BenchmarkObserver(Node):
             "navigation_timeout_log_events": self.timeout_events,
             "exploration_cycle_durations": {},
             "map_samples": self.map_series,
+            "start_state_validation": self._start_state_validation(),
             "occupied_cell_threshold": self.args.occupied_threshold,
             "notes": [
                 "Mission duration and path/map sample timestamps use the selected time source; algorithm-cycle values parsed from logs are measured by the explorer with a wall clock.",
@@ -313,6 +376,17 @@ class BenchmarkObserver(Node):
             }
             if self.gt_mask:
                 metrics["final_map"].update(self._coverage_for(msg))
+            initial = self.initial_map_state
+            final_state = self._map_state(msg)
+            metrics["map_evolution"] = {
+                "initial_map": initial,
+                "final_map": final_state,
+                **compare_map_snapshots(initial, final_state),
+                "freshness_note": (
+                    "The observer recorded the first map before explorer startup and compared it with the final map. "
+                    "This documents map evolution but cannot prove that SLAM was reset; verify the reset protocol and initial map state."
+                ),
+            }
             self._atomic_json(out / "final_map.json", {
                 **metrics["final_map"], "occupancy": [int(v) for v in msg.data]
             })
@@ -387,6 +461,11 @@ class BenchmarkObserver(Node):
             "measurement": {
                 "duration_budget_s": self.args.duration,
                 "time_source": self.args.time_source,
+                "measured_wall_s": wall_elapsed,
+                "sim_time_elapsed_s": sim_elapsed,
+                "sim_to_real_time_ratio": sim_ratio,
+                "sim_to_real_time_ratio_status": sim_ratio_status,
+                "sim_to_real_time_ratio_source": self.args.clock_topic,
                 "map_topic": self.args.map_topic,
                 "clock_topic": self.args.clock_topic,
                 "map_sample_period_s": self.args.map_sample_period,
@@ -403,7 +482,7 @@ class BenchmarkObserver(Node):
                 "python_version": sys.version.split()[0],
                 "platform": platform.platform(),
                 "git": git_info,
-                "observer_version": "0.2.0",
+                "observer_version": "0.3.0",
             },
         }
         metadata = {
@@ -412,7 +491,7 @@ class BenchmarkObserver(Node):
             "git_changed_files": git_info["changed_files"],
             "parameters": algorithm_parameters,
             "ground_truth_mask": os.path.abspath(self.args.ground_truth_mask) if self.args.ground_truth_mask else None,
-            "observer_version": "0.2.0",
+            "observer_version": "0.3.0",
         }
         metrics["manifest"] = manifest
         metrics["metadata"] = metadata
@@ -430,6 +509,23 @@ class BenchmarkObserver(Node):
             }
             for t, x, y in self.trajectory
         ])
+
+    def _start_state_validation(self) -> dict[str, Any]:
+        pose = self.initial_pose_map
+        return {
+            "pre_run_map_captured": self.initial_map_state is not None,
+            "initial_pose_captured": pose is not None,
+            "initial_pose_captured_before_explorer_start": bool(
+                pose and pose.get("capture_phase") == "before_explorer_start"
+            ),
+            "observer_ready_gate_passed": self.ready_for_explorer,
+            "first_map_state": self.initial_map_state,
+            "first_map_capture_phase": self.initial_map_capture_phase,
+            "first_map_received_before_explorer_start": (
+                self.initial_map_capture_phase == "before_explorer_start"
+            ),
+            "first_map_to_measurement_start_s": self.map_to_measurement_start_s,
+        }
 
     @staticmethod
     def _parse_parameters(raw: str) -> dict[str, Any]:

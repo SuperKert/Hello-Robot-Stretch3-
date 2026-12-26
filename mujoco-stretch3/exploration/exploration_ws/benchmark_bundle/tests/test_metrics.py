@@ -1,5 +1,11 @@
 import unittest
-from benchmark_bundle.metrics import coverage_fraction, duration_summary, occupancy_counts, path_length
+from benchmark_bundle.metrics import (
+    coverage_fraction,
+    duration_summary,
+    occupancy_counts,
+    path_length,
+    simulation_real_time_metrics,
+)
 
 
 class MetricsTests(unittest.TestCase):
@@ -38,6 +44,18 @@ class MetricsTests(unittest.TestCase):
     def test_empty_summary(self):
         self.assertIsNone(duration_summary([])["median_s"])
         self.assertEqual(duration_summary([1, 2, 9])["q1_s"], 1.0)
+
+    def test_simulation_to_real_time_ratio(self):
+        result = simulation_real_time_metrics(10.98, 69.73)
+        self.assertAlmostEqual(result["sim_to_real_time_ratio"], 0.15746, places=4)
+        self.assertEqual(result["sim_to_real_time_ratio_status"], "available")
+
+    def test_simulation_to_real_time_ratio_reports_unavailable_clock(self):
+        result = simulation_real_time_metrics(None, 60.0)
+        self.assertIsNone(result["sim_to_real_time_ratio"])
+        self.assertEqual(
+            result["sim_to_real_time_ratio_status"], "simulation_clock_unavailable"
+        )
 
 
 if __name__ == "__main__":

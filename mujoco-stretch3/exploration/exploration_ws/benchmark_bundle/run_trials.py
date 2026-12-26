@@ -1,4 +1,10 @@
 #!/usr/bin/env python3
+"""Run a controlled, repeatable comparison of Stretch exploration nodes.
+
+RoboCasa, SLAM, and Nav2 remain externally managed. Before each trial this
+runner pauses for a full environment reset, then starts the observer first,
+starts one explorer, stops it when measurement ends, and renders the result.
+"""
 from __future__ import annotations
 
 import argparse
@@ -7,6 +13,7 @@ import datetime as dt
 import json
 import os
 import random
+import secrets
 import signal
 import subprocess
 import sys
@@ -24,23 +31,26 @@ EXPLORER_EXECUTABLES = {
 SUMMARY_FIELDS = [
     "run_id", "repetition", "algorithm", "scene", "runner_status",
     "comparison_eligible", "reset_confirmed_by_operator",
-    "measured_time_s", "path_length_m", "known_area_m2",
+    "initial_pose_pre_run", "first_map_pre_run", "map_occupancy_changed",
+    "known_cells_delta",
+    "measured_time_s", "measured_wall_s", "sim_time_elapsed_s",
+    "sim_to_real_time_ratio", "path_length_m", "known_area_m2",
     "coverage_percent", "navigation_succeeded", "navigation_aborted",
     "navigation_canceled", "observer_exit_code", "explorer_exit_code",
 ]
 
 
-def build_trial_plan(algorithms: list[str], repetitions: int) -> list[dict[str, Any]]:
-    """Shuffle the first order, then rotate it to balance run position."""
+def build_trial_plan(
+    algorithms: list[str], repetitions: int, order_seed: int = 0
+) -> list[dict[str, Any]]:
+    """Shuffle starting order once, then rotate it to balance run position."""
     if not algorithms:
         raise ValueError("at least one algorithm is required")
-
     starting_order = list(algorithms)
-    random.shuffle(starting_order)
-
+    random.Random(order_seed).shuffle(starting_order)
     plan = []
     for repetition in range(1, repetitions + 1):
-        offset = (repetition - 1) % len(starting_order)
+        offset = (repetition - 1) % len(algorithms)
         order = starting_order[offset:] + starting_order[:offset]
         for algorithm in order:
             plan.append({"repetition": repetition, "algorithm": algorithm})
@@ -82,6 +92,38 @@ def stop_process(proc: subprocess.Popen[Any] | None, grace_s: float = 5.0) -> in
             except subprocess.TimeoutExpired:
                 _signal_process(proc, signal.SIGKILL)
     return proc.wait()
+
+
+def _cancel_navigation_goals(
+    env: dict[str, str], result_dir: Path, phase: str, timeout_s: float = 8.0,
+) -> dict[str, Any]:
+    """Cancel active NavigateToPose goals and wait for their terminal statuses."""
+    command = [
+        sys.executable, "-m", "benchmark_bundle.navigation_cleanup",
+        "--timeout", str(timeout_s),
+    ]
+    try:
+        completed = subprocess.run(
+            command, cwd=Path.cwd(), env=env, capture_output=True, text=True,
+            timeout=timeout_s + 5.0, check=False,
+        )
+        record = {
+            "phase": phase,
+            "return_code": completed.returncode,
+            "stdout": completed.stdout.strip(),
+            "stderr": completed.stderr.strip(),
+        }
+    except (OSError, subprocess.TimeoutExpired) as exc:
+        record = {
+            "phase": phase,
+            "return_code": 1,
+            "stdout": "",
+            "stderr": str(exc),
+        }
+    log_path = result_dir / "navigation_cleanup.jsonl"
+    with log_path.open("a", encoding="utf-8") as stream:
+        stream.write(json.dumps(record, ensure_ascii=False) + "\n")
+    return record
 
 
 def wait_for_log_marker(
@@ -139,6 +181,8 @@ def _read_result_row(
     result = json.loads(result_path.read_text(encoding="utf-8")) if result_path.exists() else {}
     final_map = result.get("final_map", {})
     nav = result.get("navigation_goal_outcomes", {})
+    start_state = result.get("start_state_validation", {})
+    map_evolution = result.get("map_evolution", {})
     return {
         "run_id": result_dir.name,
         "repetition": trial["repetition"],
@@ -147,7 +191,14 @@ def _read_result_row(
         "runner_status": runner_status,
         "comparison_eligible": comparison_eligible,
         "reset_confirmed_by_operator": reset_confirmed,
+        "initial_pose_pre_run": start_state.get("initial_pose_captured_before_explorer_start", False),
+        "first_map_pre_run": start_state.get("first_map_received_before_explorer_start", False),
+        "map_occupancy_changed": map_evolution.get("occupancy_changed"),
+        "known_cells_delta": map_evolution.get("known_cells_delta"),
         "measured_time_s": result.get("measured_time_s"),
+        "measured_wall_s": result.get("measured_wall_s"),
+        "sim_time_elapsed_s": result.get("sim_time_elapsed_s"),
+        "sim_to_real_time_ratio": result.get("sim_to_real_time_ratio"),
         "path_length_m": result.get("path_length_m"),
         "known_area_m2": final_map.get("known_area_m2"),
         "coverage_percent": final_map.get("coverage_percent"),
@@ -238,6 +289,7 @@ def run_trial(args: argparse.Namespace, trial: dict[str, Any], index: int, total
     explorer_proc: subprocess.Popen[Any] | None = None
     observer_code: int | None = None
     explorer_code: int | None = None
+    navigation_cleanup: list[dict[str, Any]] = []
     status = "failed"
     started_utc = dt.datetime.now(dt.timezone.utc).isoformat()
     try:
@@ -272,7 +324,44 @@ def run_trial(args: argparse.Namespace, trial: dict[str, Any], index: int, total
         if observer_proc is not None:
             observer_code = stop_process(observer_proc)
     finally:
+        if explorer_proc is not None:
+            # First cancel while the explorer can still observe the result; then
+            # stop it, and cancel once more to catch any goal raced from a timer.
+            navigation_cleanup.append(
+                _cancel_navigation_goals(
+                    env, result_dir, "before_explorer_shutdown"
+                )
+            )
         explorer_code = stop_process(explorer_proc)
+        if explorer_proc is not None:
+            navigation_cleanup.append(
+                _cancel_navigation_goals(
+                    env, result_dir, "after_explorer_shutdown"
+                )
+            )
+
+    navigation_cleanup_ok = all(
+        item["return_code"] == 0 for item in navigation_cleanup
+    )
+    if navigation_cleanup and not navigation_cleanup_ok:
+        comparison_eligible = False
+        if status == "completed":
+            status = "navigation_cleanup_error"
+
+    result_path = result_dir / "results.json"
+    result_data = (
+        json.loads(result_path.read_text(encoding="utf-8"))
+        if result_path.exists() else {}
+    )
+    start_state = result_data.get("start_state_validation", {})
+    start_state_ok = (
+        start_state.get("observer_ready_gate_passed") is True
+        and start_state.get("initial_pose_captured_before_explorer_start") is True
+        and start_state.get("first_map_received_before_explorer_start") is True
+    )
+    comparison_eligible = comparison_eligible and start_state_ok
+    if status == "completed" and not start_state_ok:
+        status = "invalid_start_state"
 
     runner_record = {
         "run_id": run_id,
@@ -285,12 +374,15 @@ def run_trial(args: argparse.Namespace, trial: dict[str, Any], index: int, total
         "scene_task": args.scene_task,
         "reset_confirmed_by_operator": reset_confirmed,
         "comparison_eligible": comparison_eligible,
+        "start_state_validation": start_state,
         "run_class": "trial",
         "ros_domain_id": env.get("ROS_DOMAIN_ID"),
         "started_utc": started_utc,
         "runner_status": status,
         "observer_exit_code": observer_code,
         "explorer_exit_code": explorer_code,
+        "navigation_cleanup": navigation_cleanup,
+        "navigation_cleanup_ok": navigation_cleanup_ok,
         "observer_command": observer_command,
         "explorer_command": explorer_command,
     }
@@ -320,6 +412,7 @@ def parse_args() -> argparse.Namespace:
     parser.add_argument("--algorithms", nargs="+", choices=sorted(EXPLORER_EXECUTABLES),
                         default=["classical_timeout", "information_gain"])
     parser.add_argument("--repetitions", type=int, default=3)
+    parser.add_argument("--order-seed", type=int, help="Seed for randomized, counterbalanced algorithm order")
     parser.add_argument("--scene", default="layout=L-shaped;style=Farmhouse")
     parser.add_argument("--scene-task", default="PnPCounterToCab")
     parser.add_argument("--scene-seed", type=int)
@@ -359,8 +452,11 @@ def parse_args() -> argparse.Namespace:
 
 def main() -> int:
     args = parse_args()
-    plan = build_trial_plan(args.algorithms, args.repetitions)
+    if args.order_seed is None:
+        args.order_seed = secrets.randbits(32)
+    plan = build_trial_plan(args.algorithms, args.repetitions, args.order_seed)
     if args.dry_run:
+        print(f"Algorithm order seed: {args.order_seed}")
         for number, item in enumerate(plan, 1):
             print(f"{number:02d}: repetition={item['repetition']} algorithm={item['algorithm']}")
         return 0
@@ -370,6 +466,7 @@ def main() -> int:
         "series_id": args.series_id,
         "algorithms": args.algorithms,
         "repetitions": args.repetitions,
+        "order_seed": args.order_seed,
         "scene": args.scene,
         "scene_task": args.scene_task,
         "duration_s": args.duration,

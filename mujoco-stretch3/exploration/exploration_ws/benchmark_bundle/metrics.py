@@ -1,3 +1,4 @@
+"""Pure-Python helpers for repeatable Stretch 3 exploration experiments."""
 from __future__ import annotations
 
 import math
@@ -6,6 +7,12 @@ from typing import Iterable, Sequence
 
 
 def occupancy_counts(data: Sequence[int], occupied_threshold: int = 65) -> dict[str, int]:
+    """Count known/free/occupied cells in a ROS OccupancyGrid data array.
+
+    ROS convention: -1 is unknown, 0..100 is observed occupancy probability.
+    Values 0..64 are classed free and 65..100 occupied; keep the threshold
+    configurable in the caller if the map's occupancy convention differs.
+    """
     unknown = sum(1 for value in data if int(value) < 0)
     occupied = sum(1 for value in data if int(value) >= occupied_threshold)
     total = len(data)
@@ -19,6 +26,7 @@ def occupancy_counts(data: Sequence[int], occupied_threshold: int = 65) -> dict[
 
 
 def path_length(points: Iterable[Sequence[float]]) -> float:
+    """Sum planar Euclidean distances between sequential (x, y) samples."""
     pts = iter(points)
     try:
         previous = next(pts)
@@ -48,6 +56,12 @@ def coverage_fraction(
     gt_resolution: float, gt_origin_x: float, gt_origin_y: float,
     gt_origin_yaw: float,
 ) -> dict[str, float | int]:
+    """Coverage of fixed ground-truth traversable cells observed by SLAM.
+
+    The mask is row-major, x varies fastest, and True marks traversable floor.
+    A ground-truth cell is covered when the SLAM cell containing its center is
+    known (occupancy != -1). Coordinates and origins use metres and radians.
+    """
     if resolution <= 0 or gt_resolution <= 0:
         raise ValueError("Map resolutions must be positive")
     if len(occupancy) != width * height:
@@ -80,13 +94,12 @@ def coverage_fraction(
 
 
 def duration_summary(values: Sequence[float]) -> dict[str, float | int | None]:
+    """Summarize algorithm-cycle durations without assuming normality."""
     if not values:
         return {"n": 0, "median_s": None, "mean_s": None, "min_s": None, "max_s": None}
     ordered = sorted(float(v) for v in values)
     n = len(ordered)
-    if n == 1:
-        q1 = q3 = ordered[0]
-    elif n % 2:
+    if n % 2:
         q1 = median(ordered[:n // 2])
         q3 = median(ordered[n // 2 + 1:])
     else:
@@ -101,3 +114,20 @@ def duration_summary(values: Sequence[float]) -> dict[str, float | int | None]:
         "min_s": ordered[0],
         "max_s": ordered[-1],
     }
+
+
+def simulation_real_time_metrics(
+    sim_elapsed_s: float | None, wall_elapsed_s: float | None,
+) -> dict[str, float | str | None]:
+    """Return a simulation-to-wall-time ratio and an explicit availability status."""
+    if sim_elapsed_s is None or sim_elapsed_s < 0:
+        return {"sim_to_real_time_ratio": None,
+                "sim_to_real_time_ratio_status": "simulation_clock_unavailable"}
+    if wall_elapsed_s is None or wall_elapsed_s <= 0:
+        return {"sim_to_real_time_ratio": None,
+                "sim_to_real_time_ratio_status": "wall_elapsed_unavailable"}
+    if sim_elapsed_s == 0:
+        return {"sim_to_real_time_ratio": None,
+                "sim_to_real_time_ratio_status": "simulation_clock_did_not_advance"}
+    return {"sim_to_real_time_ratio": sim_elapsed_s / wall_elapsed_s,
+            "sim_to_real_time_ratio_status": "available"}
