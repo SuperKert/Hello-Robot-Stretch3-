@@ -45,6 +45,13 @@ class MetricsTests(unittest.TestCase):
         self.assertIsNone(duration_summary([])["median_s"])
         self.assertEqual(duration_summary([1, 2, 9])["q1_s"], 1.0)
 
+    def test_single_cycle_summary_has_undefined_quartiles(self):
+        summary = duration_summary([3.5])
+        self.assertEqual(summary["n"], 1)
+        self.assertEqual(summary["median_s"], 3.5)
+        self.assertIsNone(summary["q1_s"])
+        self.assertIsNone(summary["q3_s"])
+
     def test_simulation_to_real_time_ratio(self):
         result = simulation_real_time_metrics(10.98, 69.73)
         self.assertAlmostEqual(result["sim_to_real_time_ratio"], 0.15746, places=4)

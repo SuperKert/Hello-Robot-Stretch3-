@@ -100,11 +100,13 @@ def duration_summary(values: Sequence[float]) -> dict[str, float | int | None]:
     ordered = sorted(float(v) for v in values)
     n = len(ordered)
     if n % 2:
-        q1 = median(ordered[:n // 2])
-        q3 = median(ordered[n // 2 + 1:])
+        lower_half = ordered[:n // 2]
+        upper_half = ordered[n // 2 + 1:]
     else:
-        q1 = median(ordered[:n // 2])
-        q3 = median(ordered[n // 2:])
+        lower_half = ordered[:n // 2]
+        upper_half = ordered[n // 2:]
+    q1 = median(lower_half) if lower_half else None
+    q3 = median(upper_half) if upper_half else None
     return {
         "n": n,
         "median_s": median(ordered),
