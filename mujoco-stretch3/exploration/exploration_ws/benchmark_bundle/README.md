@@ -1,4 +1,4 @@
-# Stretch 3 RoboCasa exploration benchmark
+# Stretch 3 RoboCasa Exploration Benchmark
 
 This bundle measures and compares three exploration algorithms in one RoboCasa scene using the same ROS 2 Humble, SLAM Toolbox, and Nav2 setup:
 
@@ -6,11 +6,50 @@ This bundle measures and compares three exploration algorithms in one RoboCasa s
 - `information_gain` — information-gain frontier selection
 - `clustered_bayesian` — clustered Bayesian expected-information-gain selection
 
-The current comparison scene is `L-shaped`, style `Farmhouse`, task `PnPCounterToCab`. The ROS domain is `47`. Measurement uses wall time, `base_link`, a 5-second exploration period, a 60-second navigation timeout, and a 2-metre information radius where the algorithm uses that parameter. The planned long series has three repetitions of 180 seconds per algorithm.
+Configured RoboCasa task is `PnPCounterToCab`, with layout `L-shaped` and style `Farmhouse`. RoboCasa randomizes scene placement. Each trial therefore samples a new scene and may have a different starting pose.
+
+Benchmark uses wall-clock duration, `base_link`, a 5-second exploration period, a 60-second navigation timeout, and a 2-metre information radius where supported by the algorithm. Keep these settings identical across trials in the same comparison series.
+
+## Run a three-algorithm series
+
+Use single-host supervisor for an unattended series. Before each trial, it checks for stale ROS nodes, launches a fresh RoboCasa, SLAM, and Nav2 stack, waits for `/map`, `/scan_filtered`, and active Nav2 planner and controller nodes, then runs the trial. It shuts down the stack before starting the next trial. If startup or a trial fails, the supervisor stops the series and preserves the logs and partial results.
+
+From `exploration/exploration_ws`, source the Stretch environment and `install_base_link` overlay, then run:
+
+```bash
+cd ~/Hello-Robot-Stretch3-/mujoco-stretch3
+source setup/env.sh
+source exploration/exploration_ws/install_base_link/setup.bash
+export ROS_DOMAIN_ID=47
+
+cd exploration/exploration_ws
+python3 -m benchmark_bundle.run_autonomous_series \
+  --algorithms classical_timeout information_gain clustered_bayesian \
+  --repetitions 3 \
+  --duration 900 \
+  --nav2-params "$HOME/nav2_params_pose_progress.yaml" \
+  --ros-domain-id 47
+```
+
+`--duration 900` gives each trial a 15-minute wall-clock budget. For 30-minute trials, use `--duration 1800`; nine runs then require at least 4.5 hours plus stack restarts. Use the same duration for every trial in a series. Do not start another supervisor or ROS stack in the same ROS domain on the host.
+
+Supervisor records randomized algorithm order and its seed, host and Slurm allocation, per-trial reset source, and trial results. CPU and GPU monitoring logs are written when the required monitoring tools are available. RoboCasa scenes are independently randomized between trials, so these runs are not deterministic replays of the same environment. With three repetitions per algorithm, report the observed spread and treat the results as an initial randomized comparison.
+
+## Validate trial results
+
+Review every trial before including it in an analysis. Check:
+
+- `comparison_eligible` is `true`.
+- `start_state_validation` confirms the initial map and map-frame pose were captured before explorer startup.
+- `sim_to_real_time_ratio_status` is `available`.
+- Navigation outcomes and the navigation cleanup record are present.
+- The supervisor reset confirmation is recorded.
+
+Keep failed and ineligible trials in the dataset and document why a trial is excluded from a particular analysis. Do not silently remove aborted or incomplete runs.
 
 ## Measurement outputs
 
-The observer writes one directory per run under `benchmark_results/<run-id>/`:
+Observer writes one directory per run under `benchmark_results/<run-id>/`:
 
 - `results.json` contains the run metrics and manifest, including algorithm parameters, scene, start pose, ROS environment, Git state, navigation outcomes, wall-clock duration, simulation-clock duration, and their sim-to-real ratio. The ratio is computed from `/clock` over the measured run; it is `null` with a status explaining why if the clock is unavailable or does not advance.
 - `trial_summary.csv` includes `measured_wall_s`, `sim_time_elapsed_s`, and `sim_to_real_time_ratio` for each trial.
@@ -19,34 +58,36 @@ The observer writes one directory per run under `benchmark_results/<run-id>/`:
 - `algorithm_cycles.csv` contains timing values parsed from explorer logs.
 - `trajectory_map.svg` and `coverage_over_time.svg` visualize the map/path and known mapped area over time.
 - `observer.log`, `explorer.log`, and `trial_runner.json` record process output and runner details.
-- During shutdown, the runner requests cancellation of active `/navigate_to_pose` goals and waits for terminal action status before stopping the explorer. It repeats the cancellation check after explorer shutdown to catch a goal issued during the first cleanup window. The outcome is stored in `navigation_cleanup.jsonl` and `trial_runner.json`; a failed cleanup makes the run ineligible.
+- `navigation_cleanup.jsonl` records the goal-cancellation checks before and after explorer shutdown.
 
-No fixed ground-truth floor mask is used in the current experiment. Therefore `known_area_m2` is the mapping-area measure and `coverage_percent` remains empty. Do not interpret known mapped area as a percentage of the scene.
+Use the map-frame trajectory to overlay the path on that trial's occupancy map. Do not overlay odom coordinates directly on a SLAM map because the map-to-odom transform may change during a run. Since scenes are randomized, inspect each map with its own trajectory; do not treat different runs' maps as the same geometry.
 
-## Environment and startup order
+To generate the map and mapping-progress SVGs after the series, run this from `exploration/exploration_ws`:
 
-The runner does not launch or reset RoboCasa, SLAM, or Nav2. Start them in this order and use identical settings for every trial:
+```bash
+find benchmark_results/autonomous_* -path '*/results.json' -print0 |
+while IFS= read -r -d '' result; do
+  result_dir=$(dirname "$result")
+  python3 -m benchmark_bundle.render_results "$result_dir"
+done
+```
 
-1. Source the Stretch environment and set `ROS_DOMAIN_ID=47`.
-2. Launch RoboCasa with layout `L-shaped` and style `Farmhouse`; wait for `stretch_mujoco_driver started`.
-3. Launch SLAM with `scripts/run_slam.sh`; wait for the lidar registration and `/map`.
-4. Launch Nav2 using `~/nav2_params_pose_progress.yaml`; verify planner and controller are active.
-5. Run the trial series below.
+This creates `trajectory_map.svg` and `coverage_over_time.svg` in each trials results directory, when the required map and trajectory files are present.
 
-Before **each individual trial**, reset RoboCasa, SLAM, and Nav2 to the agreed starting setup and confirm a fresh map. Press Enter at the runner prompt only after that reset. Type `TRIAL` to continue without a reset; the run is recorded but marked `comparison_eligible: false`. Type `q` to stop the series. The runner records operator confirmation but cannot prove that the simulator reset correctly.
+## Manual trial runner
 
-## Run a three-algorithm series
+`benchmark_bundle.run_trials` is lower-level runner for cases, where RoboCasa, SLAM, and Nav2 are managed manually. It does not restart those processes. Reset the stack and verify readiness before each trial when using this mode.
 
 From `exploration/exploration_ws`, with the project environment and `install_base_link` overlay sourced:
 
 ```bash
 export ROS_DOMAIN_ID=47
 python3 -m benchmark_bundle.run_trials \
-  --algorithms classical_timeout information_gain clustered_bayesian \
-  --repetitions 3 \
+  --algorithms information_gain \
+  --repetitions 1 \
   --scene 'layout=L-shaped;style=Farmhouse' \
   --scene-task PnPCounterToCab \
-  --duration 180 \
+  --duration 900 \
   --time-source wall \
   --base-frame base_link \
   --exploration-period 5 \
@@ -54,32 +95,22 @@ python3 -m benchmark_bundle.run_trials \
   --information-radius 2
 ```
 
-The runner randomly shuffles the starting algorithm order from a recorded order seed, then rotates that order for later repetitions. This balances each algorithm's position across three repetitions. To inspect the schedule without launching nodes, use `--dry-run`; it prints the order seed. Pass that value with `--order-seed N` to reproduce the same order.
-
-The runner starts the observer first and waits until it has received a map and captured the robot's map-frame initial pose before starting the explorer. If either is unavailable before the ready timeout, the trial fails setup instead of silently starting without baseline data. Each run records the first occupancy-grid state, compares it with the final grid, and reports whether the occupancy changed and the known-cell delta. This comparison documents map evolution; it cannot prove that SLAM itself was reset. The summary marks a run eligible only when reset was confirmed and the pre-run map and pose checks passed. Failed or aborted trials remain in the output and should not be silently removed.
-
-Before the main series, verify executable and algorithm names:
-
-```bash
-ros2 pkg executables exploration_core | grep -E \
-  'classical_explorer_timeout_node|information_gain_explorer_node|bayesian_clustered_explorer_node'
-python3 -m benchmark_bundle.observer_node --help
-python3 -m benchmark_bundle.run_trials --dry-run \
-  --algorithms classical_timeout information_gain clustered_bayesian \
-  --repetitions 3
-```
+Given runner waits for a map and a map-frame initial pose before starting the explorer. It records the initial occupancy-grid state, compares it with the final map, and reports occupancy changes and known-cell deltas. This documents map evolution; it does not by itself prove that SLAM was reset.
 
 ## Reproducibility limits
 
-The current RoboCasa launch path does not expose a simulator seed. Record the measured `initial_pose_map` for every run and inspect it across the series; do not claim deterministic replay from the current launch setup. A manual reset is necessary, but it does not guarantee identical scene randomness or starting pose.
-
-If a validated traversable-floor mask is prepared later, pass it with `--ground-truth-mask`. Only then report `coverage_percent` or `time_to_target_s`. Do not derive the reference mask from an explorer's final map.
+RoboCasa launch path does not currently expose a scene seed. Record and inspect each trial's `initial_pose_map`; do not claim deterministic replay. Automatic stack restart provides a consistent reset procedure, but it does not make randomized scene placements or starting poses identical.
 
 ## Tests
 
 Run the unit tests from `exploration/exploration_ws`:
 
 ```bash
-python3 -m py_compile benchmark_bundle/observer_node.py benchmark_bundle/run_trials.py benchmark_bundle/navigation_cleanup.py
+python3 -m py_compile \
+  benchmark_bundle/run_autonomous_series.py \
+  benchmark_bundle/observer_node.py \
+  benchmark_bundle/run_trials.py \
+  benchmark_bundle/navigation_cleanup.py
+
 python3 -m unittest discover -s benchmark_bundle/tests -v
 ```
