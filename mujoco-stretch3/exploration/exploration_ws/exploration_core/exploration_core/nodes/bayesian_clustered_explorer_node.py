@@ -601,6 +601,7 @@ class BayesianClusteredExplorerNode(Node):
         self.get_logger().info(
             "Bayesian clustering calculation completed: "
             f"time={elapsed:.4f}s, "
+            f"total={elapsed:.4f}s, "
             f"map_version_at_start="
             f"{map_version}, "
             f"current_map_version="
